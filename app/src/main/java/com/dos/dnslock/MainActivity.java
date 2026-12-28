@@ -1,6 +1,5 @@
 package com.dos.dnslock;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.job.JobScheduler;
 import android.content.Intent;
@@ -12,6 +11,7 @@ import android.widget.*;
 
 public class MainActivity extends Activity {
     private TextView status;
+    private EditText pin;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -29,24 +29,38 @@ public class MainActivity extends Activity {
         host.setText(saved);
         box.addView(status);
         box.addView(host);
+        pin = new EditText(this);
+        pin.setHint("PIN (6+ digits)");
+        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        box.addView(pin);
         button(box, "Lock DNS", () -> {
             String h = host.getText().toString().trim();
             if (!Guard.permitted(this)) { toast("Run the ADB command first"); return; }
             if (!h.matches("[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) { toast("Enter a valid hostname"); return; }
+            if (!pinOk()) return;
             Guard.prefs(this).edit().putString("host", h).putBoolean("on", true).commit();
             Guard.start(this);
             refresh();
         });
         button(box, "Unlock", () -> {
+            if (!pinOk()) return;
             Guard.prefs(this).edit().putBoolean("on", false).commit();
             getSystemService(JobScheduler.class).cancelAll();
-            stopService(new Intent(this, GuardService.class));
             refresh();
         });
         button(box, "Allow unrestricted battery", () -> startActivity(new Intent(
                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
         setContentView(box);
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    // The first PIN entered is saved; after that it must match
+    private boolean pinOk() {
+        String p = pin.getText().toString();
+        String saved = Guard.prefs(this).getString("pin", null);
+        if (saved == null && p.length() >= 6) Guard.prefs(this).edit().putString("pin", p).commit();
+        else if (!p.equals(saved)) { toast(saved == null ? "Set a PIN of 6+ digits" : "Wrong PIN"); return false; }
+        pin.setText("");
+        return true;
     }
 
     private void button(LinearLayout box, String label, Runnable action) {

@@ -36,10 +36,5 @@ final class Guard {
         if (!enabled(c)) return;
         enforce(c);
         WatchJob.schedule(c);
-        try {
-            c.startForegroundService(new Intent(c, GuardService.class));
-        } catch (Exception e) {
-            Log.w("DnsLock", "service start blocked", e); // the jobs still cover us
-        }
     }
 }
